@@ -1,6 +1,7 @@
 python-telegram-bot==20.7
 moviepy==1.0.3
-imageio==2.31.1
-imageio-ffmpeg==0.4.8
-pillow==10.2.0
-numpy==1.26.4
+flask==3.0.3
+pillow
+numpy
+imageio
+imageio-ffmpeg
