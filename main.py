@@ -1,54 +1,71 @@
-import os
-import threading
-from flask import Flask
+import os, requests, time
 from telegram import Update
-from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
-from moviepy.editor import ImageClip, AudioFileClip
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes
+from gtts import gTTS
+from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
+from flask import Flask
+import threading
 
-TOKEN = "9116615125:AAHRb0dOk7FL9yMBnsJQt99WpAUEyZbmp2U"
+TOKEN = os.environ.get("TELEGRAM_TOKEN")
 
-# Render ko khush rakhne ke liye chhota sa server
 app_flask = Flask(__name__)
 @app_flask.route('/')
 def home():
-    return "Bot Live Hai!"
+    return "Bot Chal Raha Hai"
 
 def run_flask():
-    port = int(os.environ.get("PORT", 10000))
-    app_flask.run(host="0.0.0.0", port=port)
+    app_flask.run(host="0.0.0.0", port=10000)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Hi! Mujhe ek Photo bhejo, fir ek Song bhejo. Main Video bana dunga.")
+    await update.message.reply_text("Kahani bhej de, main 15 photo wali badhiya video bana dunga! 🔥")
 
-async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    photo = await update.message.photo[-1].get_file()
-    await photo.download_to_drive("photo.jpg")
-    context.user_data["photo"] = True
-    await update.message.reply_text("Photo mil gayi! Ab Song bhejo.")
-
-async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if "photo" not in context.user_data:
-        await update.message.reply_text("Pehle Photo bhejo!")
+async def make_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    story = update.message.text
+    if len(story) < 50:
+        await update.message.reply_text("Kahani thodi lambi bhej, kam se kam 3-4 line.")
         return
-    await update.message.reply_text("Video ban raha hai, thoda wait karo...")
-    audio_file = await update.message.audio.get_file() if update.message.audio else await update.message.voice.get_file()
-    await audio_file.download_to_drive("song.mp3")
-    audio = AudioFileClip("song.mp3")
-    clip = ImageClip("photo.jpg").set_duration(audio.duration)
-    clip = clip.set_audio(audio)
-    clip.write_videofile("output.mp4", fps=24, codec="libx264", audio_codec="aac")
-    await update.message.reply_video(video=open("output.mp4", "rb"), caption="Ho gaya! 🔥")
-    os.remove("photo.jpg")
-    os.remove("song.mp3")
-    os.remove("output.mp4")
-    context.user_data.clear()
+
+    await update.message.reply_text("Video ban rahi hai... 15 photo banenge, 8-10 min lagega, ruk ja 🙏")
+
+    try:
+        # 1. Voice
+        tts = gTTS(text=story, lang='hi', slow=False)
+        tts.save("voice.mp3")
+
+        # 2. 15 Photo
+        images = []
+        chunk = len(story)//15
+        for i in range(15):
+            part = story[i*chunk:(i+1)*chunk] if i < 14 else story[i*chunk:]
+            prompt = "cinematic, horror story scene, dark, high quality, detailed, " + part[:120].replace("\n", " ")
+            url = f"https://image.pollinations.ai/prompt/{requests.utils.quote(prompt)}?width=1280&height=720&seed={int(time.time())+i}&nologo=true"
+            r = requests.get(url, timeout=60)
+            open(f"img{i}.jpg", "wb").write(r.content)
+            images.append(f"img{i}.jpg")
+            time.sleep(1)
+
+        # 3. Video
+        audio = AudioFileClip("voice.mp3")
+        duration = audio.duration / 15
+        clips = []
+        for img in images:
+            clip = ImageClip(img).set_duration(duration).resize((1280, 720))
+            clips.append(clip)
+        final = concatenate_videoclips(clips, method="compose")
+        final = final.set_audio(audio)
+        final.write_videofile("final_video.mp4", fps=24, codec="libx264", audio_codec="aac", logger=None)
+
+        await update.message.reply_video(video=open("final_video.mp4", "rb"), caption="Ho gayi teri 15 photo wali video! 🔥")
+
+    except Exception as e:
+        await update.message.reply_text(f"Galti ho gayi: {e}")
 
 def main():
     threading.Thread(target=run_flask, daemon=True).start()
-    app = Application.builder().token(TOKEN).build()
+    app = ApplicationBuilder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(MessageHandler(filters.PHOTO, handle_photo))
-    app.add_handler(MessageHandler(filters.AUDIO | filters.VOICE, handle_audio))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, make_video))
+    print("Bot Started...")
     app.run_polling()
 
 if __name__ == "__main__":
