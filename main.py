@@ -1,12 +1,9 @@
- import os, requests, time
-from telegram import Update
-from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes
-from gtts import gTTS
-from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
-from flask import Flask
-import threading
+import os, requests, time
+from urllib.parse import quote
+import telebot
+from telebot import types
 
-TOKEN = os.environ.get("9116615125:AAHRb0dOk7FL9yMBnsJQt99WpAUEyZbmp2U")
+TOKEN = os.environ.get("TELEGRAM_TOKEN")
 
 app_flask = Flask(__name__)
 @app_flask.route('/')
