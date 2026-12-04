@@ -2,7 +2,7 @@ import os, requests, time
 from urllib.parse import quote
 import telebot
 from telebot import types
-
+from flask import Flask
 TOKEN = os.environ.get("TELEGRAM_TOKEN")
 
 app_flask = Flask(__name__)
